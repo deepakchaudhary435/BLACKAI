@@ -112,19 +112,41 @@ class EmergencyDispatchService : Service(), LocationListener {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
         manager = lm
         val ref = shareRef ?: return
-        val initial = mapOf("uid" to uid, "lat" to 0.0, "lng" to 0.0, "updatedAt" to System.currentTimeMillis(), "expiresAt" to expiry, "active" to true)
+        // Send a recent cached fix immediately so the link does not stay at 0,0
+        // while Android waits for its first fresh GPS/network callback.
+        var lastKnown: Location? = null
+        try {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).forEach { provider ->
+                if (lm.isProviderEnabled(provider)) {
+                    val candidate = lm.getLastKnownLocation(provider)
+                    if (candidate != null && System.currentTimeMillis() - candidate.time <= 10L * 60L * 1000L &&
+                        (lastKnown == null || candidate.time > lastKnown!!.time)) lastKnown = candidate
+                }
+            }
+        } catch (_: SecurityException) {}
+        val initial = hashMapOf<String, Any>(
+            "uid" to uid, "updatedAt" to System.currentTimeMillis(),
+            "expiresAt" to expiry, "active" to true
+        )
+        lastKnown?.let { initial["lat"] = it.latitude; initial["lng"] = it.longitude }
         ref.setValue(initial).addOnSuccessListener {
             var started = false
             try {
                 listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).forEach { provider ->
                     if (lm.isProviderEnabled(provider)) {
-                        lm.requestLocationUpdates(provider, 10000L, 10f, this, Looper.getMainLooper())
+                        lm.requestLocationUpdates(provider, 5000L, 5f, this, Looper.getMainLooper())
                         started = true
                     }
                 }
-                if (!started) notifyStatus("SOS गया, लेकिन location provider बंद है।")
-            } catch (e: Exception) { notifyStatus("Live location शुरू नहीं हो सकी।") }
-        }.addOnFailureListener { notifyStatus("Live location server पर शुरू नहीं हुई।") }
+                if (!started) notifyStatus("SOS भेजा, लेकिन GPS/Network location provider बंद है।")
+                else if (lastKnown == null) notifyStatus("Live location चालू — पहली GPS/network fix का इंतज़ार।")
+                else notifyStatus("Live location active — cached fix भेजी गई; नए updates जारी हैं।")
+            } catch (e: SecurityException) {
+                notifyStatus("Background location permission नहीं मिली; live location रुक गई।")
+            } catch (e: Exception) {
+                notifyStatus("Live location शुरू नहीं हो सकी।")
+            }
+        }.addOnFailureListener { notifyStatus("Live location Firebase पर शुरू नहीं हुई; rules/network जाँचें।") }
     }
 
     override fun onLocationChanged(location: Location) {
