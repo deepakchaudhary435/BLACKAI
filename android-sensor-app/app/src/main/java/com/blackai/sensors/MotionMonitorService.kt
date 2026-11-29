@@ -15,13 +15,18 @@ import android.os.SystemClock
 import kotlin.math.sqrt
 
 /**
- * User-started foreground motion monitor. A shake is only a rough signal,
- * not a validated danger detector. When pre-authorized Hands-free SOS is enabled,
- * it starts the existing audible 15-second SOS countdown.
+ * User-started foreground motion monitor. Motion is a rough signal, not a
+ * validated danger detector. A candidate requires two distinct strong
+ * linear-acceleration peaks before starting the existing audible countdown.
  */
 class MotionMonitorService : Service(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
     private var lastTrigger = 0L
+    private var lastPeakAt = 0L
+    private var peakCount = 0
+    private var peakArmed = true
+    private var gravity = FloatArray(3)
+    private var gravityInitialized = false
     private val channelId = "blackai_motion_monitor"
 
     override fun onCreate() {
@@ -35,26 +40,53 @@ class MotionMonitorService : Service(), SensorEventListener {
             stopSelf()
             return
         }
-        sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
+        sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
-        val magnitude = sqrt(event.values[0] * event.values[0] +
-            event.values[1] * event.values[1] + event.values[2] * event.values[2])
+        val values = event.values
+        if (!gravityInitialized) {
+            gravity = values.copyOf()
+            gravityInitialized = true
+            return
+        }
+
+        // Estimate gravity with a low-pass filter and subtract it.
+        val alpha = 0.82f
+        for (i in 0..2) gravity[i] = alpha * gravity[i] + (1f - alpha) * values[i]
+        val x = values[0] - gravity[0]
+        val y = values[1] - gravity[1]
+        val z = values[2] - gravity[2]
+        val linearMagnitude = sqrt(x * x + y * y + z * z)
         val now = SystemClock.elapsedRealtime()
-        // A shake is only a candidate; cooldown avoids repeated dispatch.
-        if (magnitude > 25f && now - lastTrigger > 15_000L) {
+
+        // Require a strong peak, a return to a lower level, then another
+        // strong peak within a short window to filter isolated bumps.
+        if (linearMagnitude < 7.0f) peakArmed = true
+        if (peakArmed && linearMagnitude >= 13.5f) {
+            peakArmed = false
+            if (now - lastPeakAt > 1_300L) peakCount = 0
+            if (now - lastPeakAt >= 180L) {
+                peakCount++
+                lastPeakAt = now
+            }
+        }
+
+        if (peakCount >= 2 && now - lastTrigger > 15_000L) {
             lastTrigger = now
+            peakCount = 0
             val prefs = getSharedPreferences("blackai_sensor_log", MODE_PRIVATE)
             val count = prefs.getInt("signal_count", 0) + 1
-            val signalText = "संभावित तेज़ झटका — ${String.format(java.util.Locale.ROOT, "%.1f", magnitude)} m/s²"
+            val magnitudeText = String.format(java.util.Locale.ROOT, "%.1f", linearMagnitude)
+            val signalText = "दो मजबूत shake peaks — " + magnitudeText + " m/s²"
             val timestamp = System.currentTimeMillis()
             val history = prefs.getString("signal_history", "") ?: ""
             val newEntry = "$timestamp|$signalText"
-            val updatedHistory = (listOf(newEntry) + history.split("\\n").filter { it.isNotBlank() }).take(10).joinToString("\\n")
+            val updatedHistory = (listOf(newEntry) + history.split("\n").filter { it.isNotBlank() })
+                .take(10).joinToString("\n")
             prefs.edit().putInt("signal_count", count)
                 .putString("last_signal", signalText).putLong("last_signal_time", timestamp)
                 .putString("signal_history", updatedHistory).apply()
