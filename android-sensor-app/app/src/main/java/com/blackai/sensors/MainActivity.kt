@@ -428,10 +428,8 @@ class MainActivity : Activity() {
         if (::signalLog.isInitialized) refreshSignalLog()
         dashboardHandler.removeCallbacks(dashboardRefreshTask)
         dashboardHandler.post(dashboardRefreshTask)
-        val accelerometer = shakeSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        if (accelerometer != null && firebaseAuth.currentUser != null) {
-            shakeSensorManager.registerListener(shakeListener, accelerometer, SensorManager.SENSOR_DELAY_UI)
-        }
+        // Shake detection runs in the user-started foreground MotionMonitorService,
+        // so it continues when this Activity is not visible.
     }
 
     override fun onPause() {
@@ -439,8 +437,7 @@ class MainActivity : Activity() {
             try { unregisterReceiver(voiceSosReceiver) } catch (_: Exception) {}
             voiceSosReceiverRegistered = false
         }
-        shakeSensorManager.unregisterListener(shakeListener)
-        dashboardHandler.removeCallbacks(dashboardRefreshTask)
+        // MotionMonitorService owns the sensor listener across Activity pause.        dashboardHandler.removeCallbacks(dashboardRefreshTask)
         super.onPause()
     }
 
@@ -1869,8 +1866,9 @@ class MainActivity : Activity() {
             .setPositiveButton("मैं सहमत हूँ — enable करें") { _, _ ->
                 emergencyPrefs().edit().putBoolean("hands_free_sos_enabled", true)
                     .putBoolean("voice_sos_countdown_enabled", false).apply()
-                Toast.makeText(this, "Hands-free Automatic SOS enabled. अब Voice Detection शुरू करें।", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Hands-free Automatic SOS enabled. Voice और Motion monitoring शुरू हो रही है।", Toast.LENGTH_LONG).show()
                 startVoiceMonitoring()
+                startMonitoring()
             }.show()
     }
 
