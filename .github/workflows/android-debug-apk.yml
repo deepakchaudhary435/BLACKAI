@@ -43,9 +43,10 @@ jobs:
           if-no-files-found: error
 
   build-signed-release:
-    if: ${{ secrets.BLACKAI_KEYSTORE_BASE64 != '' && secrets.BLACKAI_KEYSTORE_PASSWORD != '' && secrets.BLACKAI_KEY_ALIAS != '' && secrets.BLACKAI_KEY_PASSWORD != '' }}
+    if: ${{ env.BLACKAI_KEYSTORE_BASE64 != '' }}
     runs-on: ubuntu-latest
     env:
+      BLACKAI_KEYSTORE_BASE64: ${{ secrets.BLACKAI_KEYSTORE_BASE64 }}
       VERSION_CODE: ${{ github.run_number }}
       VERSION_NAME: "0.1.${{ github.run_number }}"
       BLACKAI_KEYSTORE_PASSWORD: ${{ secrets.BLACKAI_KEYSTORE_PASSWORD }}
