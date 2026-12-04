@@ -9,11 +9,6 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      BLACKAI_KEYSTORE_FILE: ${{ runner.temp }}/blackai-release.jks
-      BLACKAI_KEYSTORE_PASSWORD: ${{ secrets.BLACKAI_STORE_PASSWORD }}
-      BLACKAI_KEY_ALIAS: ${{ secrets.BLACKAI_KEY_ALIAS }}
-      BLACKAI_KEY_PASSWORD: ${{ secrets.BLACKAI_KEY_PASSWORD }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -37,7 +32,11 @@ jobs:
 
       - name: Restore release keystore
         env:
-          BLACKAI_KEYSTORE_BASE64: ${{ secrets.BLACKAI_KEYSTORE_BASE64 }}
+          BLACKAI_KEYSTORE_BASE64: "${{ secrets.BLACKAI_KEYSTORE_BASE64 }}"
+          BLACKAI_KEYSTORE_PASSWORD: "${{ secrets.BLACKAI_STORE_PASSWORD }}"
+          BLACKAI_KEY_ALIAS: "${{ secrets.BLACKAI_KEY_ALIAS }}"
+          BLACKAI_KEY_PASSWORD: "${{ secrets.BLACKAI_KEY_PASSWORD }}"
+          BLACKAI_KEYSTORE_FILE: "${{ runner.temp }}/blackai-release.jks"
         run: |
           test -n "$BLACKAI_KEYSTORE_BASE64" || (echo "Missing BLACKAI_KEYSTORE_BASE64 secret" && exit 1)
           test -n "$BLACKAI_KEYSTORE_PASSWORD" || (echo "Missing BLACKAI_STORE_PASSWORD secret" && exit 1)
@@ -48,6 +47,11 @@ jobs:
           chmod 600 "$BLACKAI_KEYSTORE_FILE"
 
       - name: Build signed release APK
+        env:
+          BLACKAI_KEYSTORE_FILE: "${{ runner.temp }}/blackai-release.jks"
+          BLACKAI_KEYSTORE_PASSWORD: "${{ secrets.BLACKAI_STORE_PASSWORD }}"
+          BLACKAI_KEY_ALIAS: "${{ secrets.BLACKAI_KEY_ALIAS }}"
+          BLACKAI_KEY_PASSWORD: "${{ secrets.BLACKAI_KEY_PASSWORD }}"
         working-directory: android-sensor-app
         run: gradle --no-daemon --stacktrace assembleRelease
 
