@@ -41,7 +41,6 @@ import com.google.firebase.initialize
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -111,7 +110,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (BuildConfig.DEBUG) {
             Firebase.initialize(context = this)
-            Firebase.appCheck.installAppCheckProviderFactory(DebugAppCheckProviderFactory.getInstance())
+            runCatching {
+                val factoryClass = Class.forName("com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory")
+                val factory = factoryClass.getMethod("getInstance").invoke(null) as com.google.firebase.appcheck.AppCheckProviderFactory
+                Firebase.appCheck.installAppCheckProviderFactory(factory)
+            }
         }
         cleanupExpiredLiveLocationRecord()
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(9,16,31)) }
