@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release:
@@ -60,3 +60,16 @@ jobs:
           name: BLACKAI-signed-release-apk
           path: android-sensor-app/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: warn
+
+      - name: Publish public GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: BLACKAI v0.1.${{ github.run_number }}
+          body: |
+            BLACKAI signed Android release APK.
+
+            Please review Android permissions and test emergency features with trusted contacts. Do not rely on this app as the only emergency response channel.
+          files: android-sensor-app/app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
+          make_latest: true
